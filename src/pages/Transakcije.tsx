@@ -1,11 +1,14 @@
 import { useState, useMemo } from 'react'
-import { Plus, Trash2, Pencil, ArrowUpRight, ArrowDownRight, TrendingUp, TrendingDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { Plus, Upload, Trash2, Pencil, ArrowUpRight, ArrowDownRight, TrendingUp, TrendingDown, ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
+import { readImportResult, useBankImport } from '../hooks/useBankImport'
 import { useTransactions, type TransactionWithCategory } from '../hooks/useTransactions'
 import { AddTransactionModal } from '../components/transactions/AddTransactionModal'
 import { formatAmount } from '../lib/formatAmount'
+import { pluralSr } from '../lib/pluralSr'
 
 const MONTHS_SR = ['Januar', 'Februar', 'Mart', 'April', 'Maj', 'Jun', 'Jul', 'Avgust', 'Septembar', 'Oktobar', 'Novembar', 'Decembar']
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Avg', 'Sep', 'Okt', 'Nov', 'Dec']
@@ -28,7 +31,11 @@ function formatDate(dateStr: string): string {
 export function Transakcije() {
   const now = new Date()
   const { currency } = useAuth()
-  const [currentDate, setCurrentDate] = useState(new Date(now.getFullYear(), now.getMonth(), 1))
+  const { hasAccess, draft } = useBankImport()
+  const importResult = readImportResult(useLocation().state)
+  const [currentDate, setCurrentDate] = useState(() => importResult?.month
+    ? new Date(Number(importResult.month.slice(0, 4)), Number(importResult.month.slice(5, 7)) - 1, 1)
+    : new Date(now.getFullYear(), now.getMonth(), 1))
   const [showModal, setShowModal] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<TransactionWithCategory | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -102,10 +109,23 @@ export function Transakcije() {
               <ChevronRight size={16} className="text-slate-400" />
             </button>
           </div>
-          <p className="text-sm text-slate-500">Pregled svih vaših finansijskih aktivnosti.</p>
+          <p role={importResult ? 'status' : undefined} className="text-sm text-slate-500">
+            {importResult
+              ? `Uvoz je gotov: ${pluralSr(importResult.count, 'nova transakcija', 'nove transakcije', 'novih transakcija')}.`
+              : 'Pregled svih vaših finansijskih aktivnosti.'}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {hasAccess && (
+            <Link
+              to="/transakcije/uvoz"
+              className="flex items-center gap-1.5 px-4 py-2 border border-white/15 hover:bg-white/5 text-slate-200 text-sm font-semibold rounded-full transition-colors"
+            >
+              <Upload size={15} />
+              {draft ? 'Nastavi uvoz' : 'Uvezi iz banke'}
+            </Link>
+          )}
           {/* Filter pills */}
           <div className="flex bg-white/5 p-1 rounded-full">
             {(['all', 'income', 'expense'] as Filter[]).map(f => (

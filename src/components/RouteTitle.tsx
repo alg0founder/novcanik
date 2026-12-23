@@ -11,6 +11,7 @@ const TITLES: Record<string, string> = {
   '/privacy-policy': 'Politika privatnosti · Novčanik',
   '/terms-of-service': 'Uslovi korišćenja · Novčanik',
   '/transakcije': 'Transakcije · Novčanik',
+  '/transakcije/uvoz': 'Uvoz iz banke · Novčanik',
   '/budzet': 'Budžet · Novčanik',
   '/izvestaji': 'Izveštaji · Novčanik',
   '/podesavanja': 'Podešavanja · Novčanik',

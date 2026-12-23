@@ -19,6 +19,7 @@ import { Budzet } from './pages/Budzet'
 import { Izvestaji } from './pages/Izvestaji'
 import { Podesavanja } from './pages/Podesavanja'
 
+const UvozIzBanke = lazy(() => import('./pages/UvozIzBanke').then(m => ({ default: m.UvozIzBanke })))
 const Landing = lazy(() => import('./pages/Landing').then(m => ({ default: m.Landing })))
 
 function OnboardingGuard({ children }: { children: ReactNode }) {
@@ -70,6 +71,7 @@ export function App() {
           >
             <Route index element={<Dashboard />} />
             <Route path="transakcije" element={<Transakcije />} />
+            <Route path="transakcije/uvoz" element={<Suspense fallback={null}><UvozIzBanke /></Suspense>} />
             <Route path="budzet" element={<Budzet />} />
             <Route path="izvestaji" element={<Izvestaji />} />
             <Route path="podesavanja" element={<Podesavanja />} />

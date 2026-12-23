@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom'
 
+import { BankImportProvider } from '../../context/BankImportProvider'
 import { Sidebar } from './Sidebar'
 import { BottomNav } from './BottomNav'
 
@@ -18,7 +19,9 @@ export function AppShell() {
       {/* Main content */}
       <main className="md:pl-64 pb-24 md:pb-10">
         <div className="max-w-6xl mx-auto px-4 md:px-8 py-6">
-          <Outlet />
+          <BankImportProvider>
+            <Outlet />
+          </BankImportProvider>
         </div>
       </main>
 
