@@ -52,7 +52,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(pocetna|login|reset-password|privacy-policy|terms-of-service|onboarding|transakcije/uvoz|transakcije|budzet|izvestaji|podesavanja)",
+      "source": "/(pocetna|login|reset-password|privacy-policy|terms-of-service|transakcije/uvoz|transakcije|budzet|izvestaji|podesavanja)",
       "destination": "/index.html"
     }
   ]

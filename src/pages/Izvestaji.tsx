@@ -8,6 +8,8 @@ import { useKategorijskiIzvestaj } from '../hooks/useKategorijskiIzvestaj'
 import { renderCategoryIcon } from '../lib/renderCategoryIcon'
 import { formatAmount } from '../lib/formatAmount'
 import { CategoryPieChart } from '../components/reports/CategoryPieChart'
+import { ReportsEmpty } from '../components/reports/ReportsEmpty'
+import { AddTransactionModal } from '../components/transactions/AddTransactionModal'
 import { CalendarPicker } from '../components/CalendarPicker'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -157,8 +159,10 @@ export function Izvestaji() {
   const [year, setYear] = useState(CURRENT_YEAR)
   const [activeFrom, setActiveFrom] = useState('')
   const [activeTo, setActiveTo] = useState('')
+  const [showModal, setShowModal] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
   const { currency } = useAuth()
-  const { monthly, incomeByCategory, expenseByCategory, totalIncome, totalExpense, loading, error } = useIzvestaji(year)
+  const { hasAnyTransaction, monthly, incomeByCategory, expenseByCategory, totalIncome, totalExpense, loading, error } = useIzvestaji(year, refreshKey)
   const filtered = useKategorijskiIzvestaj(activeFrom, activeTo)
 
   const monthlyWithSurplus = monthly.map(m => ({ ...m, surplus: Math.max(0, m.income - m.expense) }))
@@ -186,6 +190,8 @@ export function Izvestaji() {
         <div className="flex items-center justify-center h-64">
           <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
         </div>
+      ) : !hasAnyTransaction && !error ? (
+        <ReportsEmpty onAdd={() => setShowModal(true)} />
       ) : (
         <>
           <section className="bg-[#111418] rounded-xl p-6 border border-white/5">
@@ -341,6 +347,10 @@ export function Izvestaji() {
             />
           </div>
         </>
+      )}
+
+      {showModal && (
+        <AddTransactionModal onClose={() => setShowModal(false)} onAdded={() => setRefreshKey(k => k + 1)} />
       )}
     </div>
   )

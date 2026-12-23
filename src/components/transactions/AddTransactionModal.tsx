@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 
 import { supabase } from '../../lib/supabase'
 import { getLastUsedTransactionDate, setLastUsedTransactionDate } from '../../lib/lastUsedTransactionDate'
+import { AMOUNT_ERROR, parseAmount } from '../../lib/parseAmount'
 import { useAuth } from '../../hooks/useAuth'
 import { useCategories } from '../../hooks/useCategories'
 import { CalendarPicker } from '../CalendarPicker'
@@ -21,6 +22,8 @@ interface AddTransactionModalProps {
   onClose: () => void
   onAdded: () => void
   initialData?: InitialData
+  /** Which side a new transaction starts on. */
+  defaultType?: 'income' | 'expense'
 }
 
 const today = new Date().toISOString().split('T')[0]
@@ -28,12 +31,12 @@ const today = new Date().toISOString().split('T')[0]
 const inputClass = 'w-full px-3 py-2.5 border border-slate-700 rounded-xl bg-slate-800/50 text-[#e1e2e7] placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 transition-all text-sm'
 const labelClass = 'block text-sm font-medium text-slate-300 mb-1.5'
 
-export function AddTransactionModal({ onClose, onAdded, initialData }: AddTransactionModalProps) {
+export function AddTransactionModal({ onClose, onAdded, initialData, defaultType = 'expense' }: AddTransactionModalProps) {
   const { user, currency } = useAuth()
   const { categories } = useCategories()
   const isEdit = !!initialData
 
-  const [type, setType] = useState<'income' | 'expense'>(initialData?.type ?? 'expense')
+  const [type, setType] = useState<'income' | 'expense'>(initialData?.type ?? defaultType)
   const [amount, setAmount] = useState(initialData ? String(initialData.amount) : '')
   const [categoryId, setCategoryId] = useState(initialData?.category_id ?? '')
   const [date, setDate] = useState(initialData?.date ?? getLastUsedTransactionDate() ?? today)
@@ -47,9 +50,9 @@ export function AddTransactionModal({ onClose, onAdded, initialData }: AddTransa
     e.preventDefault()
     setError(null)
 
-    const parsedAmount = parseFloat(amount.replace(',', '.'))
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setError('Iznos mora biti broj veći od 0.')
+    const parsedAmount = parseAmount(amount)
+    if (parsedAmount === null || parsedAmount <= 0) {
+      setError(AMOUNT_ERROR)
       return
     }
 

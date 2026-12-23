@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, ArrowDownLeft, ArrowUpRight, Receipt }
 
 import { useDashboard } from '../hooks/useDashboard'
 import { AddTransactionModal } from '../components/transactions/AddTransactionModal'
+import { FirstSteps } from '../components/firstSteps/FirstSteps'
 import { useAuth } from '../hooks/useAuth'
 import { formatAmount } from '../lib/formatAmount'
 import { renderCategoryIcon } from '../lib/renderCategoryIcon'
@@ -27,7 +28,7 @@ export function Dashboard() {
   const now = new Date()
   const { currency, carryOverEnabled } = useAuth()
   const [currentDate, setCurrentDate] = useState(new Date(now.getFullYear(), now.getMonth(), 1))
-  const [showModal, setShowModal] = useState(false)
+  const [modalType, setModalType] = useState<'income' | 'expense' | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
   const year = currentDate.getFullYear()
@@ -54,6 +55,8 @@ export function Dashboard() {
 
   return (
     <div className="space-y-5">
+
+      <FirstSteps refreshKey={refreshKey} onAddIncome={() => setModalType('income')} />
 
       {error && (
         <p role="alert" className="text-sm text-red-400 px-1">{error}</p>
@@ -103,7 +106,7 @@ export function Dashboard() {
           )}
           {(!hasData || !carryOverEnabled) && <div className="mb-8" />}
 
-          <button onClick={() => setShowModal(true)}
+          <button onClick={() => setModalType('expense')}
             className="bg-orange-500 hover:bg-orange-600 text-[#2d1600] font-bold px-6 py-2.5 rounded-xl text-sm transition-all active:scale-95 flex items-center gap-2">
             <Plus size={16} />
             Dodaj transakciju
@@ -204,8 +207,8 @@ export function Dashboard() {
         )}
       </section>
 
-      {showModal && (
-        <AddTransactionModal onClose={() => setShowModal(false)} onAdded={() => setRefreshKey(k => k + 1)} />
+      {modalType && (
+        <AddTransactionModal defaultType={modalType} onClose={() => setModalType(null)} onAdded={() => setRefreshKey(k => k + 1)} />
       )}
     </div>
   )

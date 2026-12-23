@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 
@@ -16,21 +16,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [carryOverAffectsBudget, setCarryOverAffectsBudget] = useState(false)
   const [carryOverStartDate, setCarryOverStartDate] = useState<string | null>(null)
 
+  // Counts local changes, so a request that started earlier cannot undo a newer choice.
+  const onboardingVersion = useRef(0)
+
+  const changeOnboardingCompleted = useCallback((value: boolean): void => {
+    onboardingVersion.current += 1
+    setOnboardingCompleted(value)
+  }, [])
+
   const fetchSettings = useCallback(async (userId: string): Promise<void> => {
+    const version = onboardingVersion.current
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('settings')
         .select('onboarding_completed, currency, full_name, carry_over_enabled, carry_over_affects_budget, carry_over_start_date')
         .eq('id', userId)
         .single()
-      setOnboardingCompleted(data?.onboarding_completed ?? false)
+      // Without settings we cannot tell a new account from an old one, so no first steps;
+      // a failed refresh keeps what is already known.
+      if (error) setOnboardingCompleted(prev => prev ?? true)
+      else if (version === onboardingVersion.current) setOnboardingCompleted(data.onboarding_completed)
       setCurrency(data?.currency ?? 'RSD')
       setFullName(data?.full_name ?? null)
       setCarryOverEnabled(data?.carry_over_enabled ?? false)
       setCarryOverAffectsBudget(data?.carry_over_affects_budget ?? false)
       setCarryOverStartDate(data?.carry_over_start_date ?? null)
     } catch {
-      setOnboardingCompleted(true)
+      setOnboardingCompleted(prev => prev ?? true)
       setCurrency('RSD')
     }
   }, [])
@@ -92,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       loading,
       onboardingCompleted,
-      setOnboardingCompleted,
+      setOnboardingCompleted: changeOnboardingCompleted,
       currency,
       setCurrency,
       fullName,

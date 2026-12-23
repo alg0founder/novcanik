@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Pencil, Check, X, TrendingUp } from 'lucide-react'
 
 import { useBudzet, type BudgetSettings, type ReservedByCategory } from '../hooks/useBudzet'
@@ -6,9 +7,13 @@ import { FixedCostsModal } from '../components/budget/FixedCostsModal'
 import { BudgetCard } from '../components/budget/BudgetCard'
 import { BillsCard } from '../components/budget/BillsCard'
 import { AllocationBar } from '../components/budget/AllocationBar'
+import { SplitRule } from '../components/budget/SplitRule'
+import { SplitSaveBar } from '../components/budget/SplitSaveBar'
 import { getIncomeShares } from '../lib/budgetAllocation'
 import { useAuth } from '../hooks/useAuth'
 import { formatAmount } from '../lib/formatAmount'
+import { parseAmount } from '../lib/parseAmount'
+import { setFirstStepsFlag } from '../lib/firstStepsFlags'
 
 type SliderKey = 'spending_pct' | 'investing_pct' | 'giving_pct'
 type CostKey = keyof ReservedByCategory
@@ -21,8 +26,11 @@ const SLIDER_CATEGORIES: { key: SliderKey; costKey: CostKey; label: string; sub:
   { key: 'giving_pct',    costKey: 'giving',    label: 'Davanje',     sub: 'Donacije, pomoć porodici',                 recommended: 20 },
 ]
 
+const INCOME_ERROR = 'Upiši iznos prihoda, na primer 1500 ili 1.500,50.'
+
 export function Budzet() {
-  const { currency, carryOverAffectsBudget } = useAuth()
+  const navigate = useNavigate()
+  const { user, currency, carryOverAffectsBudget, onboardingCompleted } = useAuth()
   const {
     settings, fixedCosts, monthlyIncome, transactionIncome, openingBalance,
     totalFixedCosts, billsCosts, reservedByCategory, remainingBudget,
@@ -33,8 +41,10 @@ export function Budzet() {
   const [editingIncome, setEditingIncome] = useState(false)
   const [incomeInput, setIncomeInput] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [isSavingSplit, setIsSavingSplit] = useState(false)
+  const isMounted = useRef(true)
   const [sliders, setSliders] = useState<Pick<BudgetSettings, SliderKey>>({
-    spending_pct: 20, investing_pct: 20, giving_pct: 10,
+    spending_pct: 40, investing_pct: 40, giving_pct: 20,
   })
 
   useEffect(() => {
@@ -47,6 +57,12 @@ export function Budzet() {
     }
   }, [loading, settings])
 
+  // Lets a slow save know that the user has already gone to another page.
+  useEffect(() => {
+    isMounted.current = true
+    return () => { isMounted.current = false }
+  }, [])
+
   const shares = getIncomeShares({
     monthlyIncome,
     billsCosts,
@@ -55,19 +71,18 @@ export function Budzet() {
     givingPct: sliders.giving_pct,
   })
 
+  /** The typed income, null for an empty field, undefined when it cannot be read. */
+  const readIncome = (): number | null | undefined =>
+    incomeInput.trim() === '' ? null : parseAmount(incomeInput) ?? undefined
+
   const handleSaveIncome = async (): Promise<void> => {
     setSaveError(null)
-    const trimmed = incomeInput.trim()
-    let err: string | null = null
-    if (trimmed === '') {
-      err = await saveSettings({ income_override: null })
-    } else {
-      const parsed = parseFloat(trimmed.replace(',', '.'))
-      if (!isNaN(parsed) && parsed >= 0) {
-        err = await saveSettings({ income_override: parsed })
-      }
+    const income = readIncome()
+    if (income === undefined) { setSaveError(INCOME_ERROR); return }
+    if (income !== settings.income_override) {
+      const err = await saveSettings({ income_override: income })
+      if (err) { setSaveError(err); return }
     }
-    if (err) { setSaveError(err); return }
     setEditingIncome(false)
   }
 
@@ -78,13 +93,29 @@ export function Budzet() {
     setSliders(prev => ({ ...prev, [key]: clamped }))
   }
 
-  const handleSliderSave = (): void => {
-    void saveSettings({
-      spending_pct: sliders.spending_pct,
-      investing_pct: sliders.investing_pct,
-      giving_pct: sliders.giving_pct,
-    }).then(err => { if (err) setSaveError(err) })
+  const saveSplit = async (extra: Partial<BudgetSettings> = {}): Promise<boolean> => {
+    setSaveError(null)
+    const err = await saveSettings({ ...sliders, ...extra })
+    if (err) { setSaveError(err); return false }
+    if (user) setFirstStepsFlag('split-confirmed', user.id)
+    return true
   }
+
+  const handleSplitConfirm = async (): Promise<void> => {
+    // An income still being typed is saved too, instead of being lost on the way out.
+    const income = editingIncome ? readIncome() : settings.income_override
+    if (income === undefined) { setSaveError(INCOME_ERROR); window.scrollTo(0, 0); return }
+    setIsSavingSplit(true)
+    const isSaved = await saveSplit({ income_override: income })
+    if (!isMounted.current) return
+    setIsSavingSplit(false)
+    if (!isSaved) { window.scrollTo(0, 0); return }
+    navigate('/')
+    // The button is at the bottom of a long page; the result is at the top of the next one.
+    window.scrollTo(0, 0)
+  }
+
+  const unallocated = 100 - sliders.spending_pct - sliders.investing_pct - sliders.giving_pct
 
   return (
     <div className="space-y-8 pb-24 md:pb-8">
@@ -96,29 +127,10 @@ export function Budzet() {
         </p>
       </div>
 
-      <div className="p-5 bg-[#111418] border-l-4 border-orange-500 rounded-xl flex gap-4 items-start">
-        <div className="w-5 h-5 rounded-full bg-orange-500/20 flex items-center justify-center shrink-0 mt-0.5">
-          <div className="w-2 h-2 rounded-full bg-orange-500" />
-        </div>
-        <div>
-          <h4 className="text-sm font-bold text-white mb-1">Pravilo podele (50/20/20/10)</h4>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            <span className="text-orange-400 font-bold">50%</span> → računi i obaveze,{' '}
-            <span className="text-orange-400 font-bold">20%</span> → trošenje,{' '}
-            <span className="text-orange-400 font-bold">20%</span> → investiranje/štednja,{' '}
-            <span className="text-orange-400 font-bold">10%</span> → davanje.
-          </p>
-          <p className="text-xs text-slate-500 leading-relaxed mt-1">
-            Slajderi dele ono što ostane posle računa. Isto pravilo izraženo od ostatka:{' '}
-            <span className="text-orange-400 font-bold">40%</span> trošenje,{' '}
-            <span className="text-orange-400 font-bold">40%</span> investiranje,{' '}
-            <span className="text-orange-400 font-bold">20%</span> davanje.
-          </p>
-        </div>
-      </div>
+      <SplitRule />
 
       {error && <p className="text-sm text-red-400">{error}</p>}
-      {saveError && <p className="text-sm text-red-400">{saveError}</p>}
+      {saveError && <p role="alert" className="text-sm text-red-400">{saveError}</p>}
 
       {loading ? (
         <div className="flex items-center justify-center h-48">
@@ -143,7 +155,7 @@ export function Budzet() {
                   <button onClick={() => void handleSaveIncome()} className="p-1.5 text-green-400 hover:text-green-300 transition-colors">
                     <Check size={16} />
                   </button>
-                  <button onClick={() => setEditingIncome(false)} className="p-1.5 text-slate-500 hover:text-slate-300 transition-colors">
+                  <button onClick={() => { setEditingIncome(false); setSaveError(null) }} className="p-1.5 text-slate-500 hover:text-slate-300 transition-colors">
                     <X size={16} />
                   </button>
                 </div>
@@ -225,6 +237,9 @@ export function Budzet() {
 
           {shares && <AllocationBar shares={shares} monthlyIncome={monthlyIncome} currency={currency} />}
 
+          {unallocated === 0 && (
+            <p className="text-sm text-slate-400">Sve je raspoređeno. Da povećaš jedno, prvo smanji nešto drugo.</p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <BillsCard
               billsCosts={billsCosts}
@@ -244,10 +259,18 @@ export function Budzet() {
                 reserved={reservedByCategory[cat.costKey]}
                 currency={currency}
                 onChange={v => handleSliderChange(cat.key, v)}
-                onSave={handleSliderSave}
+                onSave={() => void saveSplit()}
               />
             ))}
           </div>
+
+          {onboardingCompleted === false && (
+            <SplitSaveBar
+              unallocated={unallocated}
+              isSaving={isSavingSplit}
+              onSave={() => void handleSplitConfirm()}
+            />
+          )}
         </>
       )}
 

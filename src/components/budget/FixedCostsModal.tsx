@@ -3,6 +3,7 @@ import { X, Trash2, Plus, Pencil, Check, ChevronDown } from 'lucide-react'
 
 import type { FixedCost } from '../../hooks/useBudzet'
 import { formatAmount } from '../../lib/formatAmount'
+import { AMOUNT_ERROR, parseAmount } from '../../lib/parseAmount'
 import { FIXED_COST_CATEGORIES, CATEGORY_META, type FixedCostCategory } from '../../lib/budgetCategories'
 
 interface Props {
@@ -81,13 +82,14 @@ export function FixedCostsModal({ fixedCosts, currency, onAdd, onUpdate, onDelet
   const [savingId, setSavingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
 
   const handleAdd = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
     setError(null)
-    const parsed = parseFloat(amount.replace(',', '.'))
+    const parsed = parseAmount(amount)
     if (!name.trim()) { setError('Unesite ime računa.'); return }
-    if (isNaN(parsed) || parsed <= 0) { setError('Iznos mora biti veći od 0.'); return }
+    if (parsed === null || parsed <= 0) { setError(AMOUNT_ERROR); return }
     setAdding(true)
     const err = await onAdd(name.trim(), parsed, notes.trim() || null, category)
     if (err) { setError(err); setAdding(false); return }
@@ -100,16 +102,19 @@ export function FixedCostsModal({ fixedCosts, currency, onAdd, onUpdate, onDelet
 
   const startEdit = (c: FixedCost): void => {
     setEditingId(c.id)
+    setEditError(null)
     setEditState({ name: c.name, amount: String(c.amount), notes: c.notes ?? '', category: c.category })
   }
 
   const handleUpdate = async (id: string): Promise<void> => {
-    const parsed = parseFloat(editState.amount.replace(',', '.'))
-    if (!editState.name.trim() || isNaN(parsed) || parsed <= 0) return
+    setEditError(null)
+    const parsed = parseAmount(editState.amount)
+    if (!editState.name.trim()) { setEditError('Unesite ime računa.'); return }
+    if (parsed === null || parsed <= 0) { setEditError(AMOUNT_ERROR); return }
     setSavingId(id)
     const err = await onUpdate(id, editState.name.trim(), parsed, editState.notes.trim() || null, editState.category)
     setSavingId(null)
-    if (err) { setError(err); return }
+    if (err) { setEditError(err); return }
     setEditingId(null)
   }
 
@@ -167,6 +172,7 @@ export function FixedCostsModal({ fixedCosts, currency, onAdd, onUpdate, onDelet
                       value={editState.category}
                       onChange={c => setEditState(s => ({ ...s, category: c }))}
                     />
+                    {editError && <p role="alert" className="text-sm text-red-400">{editError}</p>}
                     <div className="flex gap-2 pt-1">
                       <button
                         onClick={() => setEditingId(null)}
@@ -225,12 +231,16 @@ export function FixedCostsModal({ fixedCosts, currency, onAdd, onUpdate, onDelet
                 )}
               </div>
             ))}
+            <p className="flex justify-between gap-3 px-1 pt-1 text-sm text-slate-400">
+              Ukupno mesečno
+              <strong className="text-white whitespace-nowrap">{formatAmount(fixedCosts.reduce((s, c) => s + c.amount, 0), currency)}</strong>
+            </p>
           </div>
         )}
 
         {/* Add form */}
         <form onSubmit={handleAdd} className="space-y-3">
-          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Dodaj novi</p>
+          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{fixedCosts.length > 0 ? 'Dodaj još jedan' : 'Dodaj novi'}</p>
           <input
             type="text"
             placeholder="Ime računa (npr. Stanarina)"
@@ -260,11 +270,11 @@ export function FixedCostsModal({ fixedCosts, currency, onAdd, onUpdate, onDelet
           />
           <CategoryPicker value={category} onChange={setCategory} />
 
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 text-sm font-semibold transition-all">
-              Zatvori
+              {fixedCosts.length > 0 ? 'Gotovo' : 'Zatvori'}
             </button>
             <button type="submit" disabled={adding} className="flex-1 py-2.5 rounded-full bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-[#2d1600] font-bold text-sm transition-all flex items-center justify-center gap-2">
               <Plus size={15} />

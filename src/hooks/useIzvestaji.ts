@@ -32,11 +32,13 @@ export interface IzvestajiData {
   expenseByCategory: CategoryStat[]
   totalIncome: number
   totalExpense: number
+  /** False only when the account has no transaction in any year. */
+  hasAnyTransaction: boolean
   loading: boolean
   error: string | null
 }
 
-export function useIzvestaji(year: number): IzvestajiData {
+export function useIzvestaji(year: number, refreshKey = 0): IzvestajiData {
   const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -46,10 +48,12 @@ export function useIzvestaji(year: number): IzvestajiData {
     expenseByCategory: [],
     totalIncome: 0,
     totalExpense: 0,
+    hasAnyTransaction: true,
   })
 
   useEffect(() => {
     if (!user) return
+    let cancelled = false
 
     const fetchData = async (): Promise<void> => {
       setLoading(true)
@@ -61,6 +65,7 @@ export function useIzvestaji(year: number): IzvestajiData {
         .gte('date', `${year}-01-01`)
         .lte('date', `${year}-12-31`)
 
+      if (cancelled) return
       if (fetchError) {
         setError('Greška pri učitavanju podataka.')
         setLoading(false)
@@ -68,6 +73,13 @@ export function useIzvestaji(year: number): IzvestajiData {
       }
 
       const transactions = (rows ?? []) as unknown as RawRow[]
+      let hasAnyTransaction = transactions.length > 0
+      if (!hasAnyTransaction) {
+        const { data: anyRow, error: anyError } = await supabase.from('transactions').select('id').limit(1)
+        // When this check fails the page falls back to its normal empty charts.
+        if (cancelled) return
+        hasAnyTransaction = anyError !== null || anyRow.length > 0
+      }
       const monthly = MONTH_LABELS.map(m => ({ month: m, income: 0, expense: 0 }))
       const incomeMap = new Map<string, CategoryStat>()
       const expenseMap = new Map<string, CategoryStat>()
@@ -105,12 +117,14 @@ export function useIzvestaji(year: number): IzvestajiData {
         expenseByCategory: toSorted(expenseMap, sumExpense),
         totalIncome: sumIncome,
         totalExpense: sumExpense,
+        hasAnyTransaction,
       })
       setLoading(false)
     }
 
     fetchData()
-  }, [user, year])
+    return () => { cancelled = true }
+  }, [user, year, refreshKey])
 
   return { ...data, loading, error }
 }

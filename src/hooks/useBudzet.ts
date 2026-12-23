@@ -27,17 +27,23 @@ export interface BudgetSettings {
   giving_pct: number
 }
 
-const DEFAULT_SETTINGS: BudgetSettings = {
+// The sliders split what remains after bills, so 50/20/20/10 of income is 40/40/20 here.
+export const DEFAULT_SETTINGS: BudgetSettings = {
   income_override: null,
   bills_pct: 50,
-  spending_pct: 20,
-  investing_pct: 20,
-  giving_pct: 10,
+  spending_pct: 40,
+  investing_pct: 40,
+  giving_pct: 20,
 }
 
-export function useBudzet() {
+/**
+ * Budget settings, fixed costs and this month's income.
+ * @param refreshKey change it to load everything again
+ */
+export function useBudzet(refreshKey = 0) {
   const { user, carryOverEnabled, carryOverAffectsBudget, carryOverStartDate } = useAuth()
   const [settings, setSettings] = useState<BudgetSettings>(DEFAULT_SETTINGS)
+  const [hasSavedSettings, setHasSavedSettings] = useState(false)
   const [fixedCosts, setFixedCosts] = useState<FixedCost[]>([])
   const [transactionIncome, setTransactionIncome] = useState(0)
   const [openingBalance, setOpeningBalance] = useState(0)
@@ -48,6 +54,7 @@ export function useBudzet() {
   // banner is the same silent-wrong-number problem the error was raised for.
   const failLoad = useCallback((): void => {
     setSettings(DEFAULT_SETTINGS)
+    setHasSavedSettings(false)
     setFixedCosts([])
     setTransactionIncome(0)
     setOpeningBalance(0)
@@ -85,6 +92,7 @@ export function useBudzet() {
       }
 
       setSettings((settingsRes.data as BudgetSettings | null) ?? DEFAULT_SETTINGS)
+      setHasSavedSettings(settingsRes.data !== null)
       setFixedCosts((costsRes.data ?? []) as FixedCost[])
       setTransactionIncome((incomeRes.data ?? []).reduce((s, r) => s + r.amount, 0))
       setOpeningBalance(opening)
@@ -100,7 +108,7 @@ export function useBudzet() {
     let cancelled = false
     fetchAll(() => cancelled)
     return () => { cancelled = true }
-  }, [fetchAll])
+  }, [fetchAll, refreshKey])
 
   const saveSettings = async (patch: Partial<BudgetSettings>): Promise<string | null> => {
     if (!user) return null
@@ -156,6 +164,7 @@ export function useBudzet() {
 
   return {
     settings,
+    hasSavedSettings,
     fixedCosts,
     monthlyIncome,
     transactionIncome,
